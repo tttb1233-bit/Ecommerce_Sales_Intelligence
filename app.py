@@ -6,6 +6,7 @@ import plotly.express as px
 
 from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LinearRegression
 
 # ==========================================
 # 1. WEBSITE CONFIGURATION
@@ -36,6 +37,17 @@ page = st.sidebar.radio(
         "Regional Analysis",
         "Customer Analysis",
         "Customer Segmentation"
+    ]
+)
+page = st.sidebar.radio(
+    "Choose a section",
+    [
+        "Executive Dashboard",
+        "Product Analysis",
+        "Regional Analysis",
+        "Customer Analysis",
+        "Customer Segmentation",
+        "Sales Forecasting"
     ]
 )
 
@@ -585,6 +597,220 @@ else:
                                 file_name="customer_segmentation.csv",
                                 mime="text/csv"
                             )
+
+        # ==================================
+        # 13. SALES FORECASTING
+        # ==================================
+
+        elif page == "Sales Forecasting":
+
+            st.header("Sales Forecasting")
+
+            st.write(
+                "Predict future monthly revenue using "
+                "a Linear Regression machine learning model."
+            )
+
+            # Prepare monthly sales data
+
+            monthly_sales = (
+                df.set_index("InvoiceDate")
+                .resample("MS")["Revenue"]
+                .sum()
+                .reset_index()
+            )
+
+            if len(monthly_sales) < 3:
+
+                st.warning(
+                    "At least 3 months of sales data are "
+                    "required for this basic forecasting model."
+                )
+
+            else:
+
+                # Create time-based numerical feature
+
+                monthly_sales["Month_Number"] = np.arange(
+                    len(monthly_sales)
+                )
+
+                X = monthly_sales[
+                    ["Month_Number"]
+                ]
+
+                y = monthly_sales["Revenue"]
+
+                # --------------------------------
+                # Evaluate using the latest months
+                # --------------------------------
+
+                split_point = max(
+                    2,
+                    int(len(monthly_sales) * 0.8)
+                )
+
+                if split_point >= len(monthly_sales):
+                    split_point = len(monthly_sales) - 1
+
+                X_train = X.iloc[:split_point]
+                X_test = X.iloc[split_point:]
+
+                y_train = y.iloc[:split_point]
+                y_test = y.iloc[split_point:]
+
+                evaluation_model = LinearRegression()
+
+                evaluation_model.fit(X_train, y_train)
+
+                test_predictions = evaluation_model.predict(
+                    X_test
+                )
+
+                mae = np.mean(
+                    np.abs(y_test.values - test_predictions)
+                )
+
+                st.subheader("Model Evaluation")
+
+                col1, col2 = st.columns(2)
+
+                col1.metric(
+                    "Mean Absolute Error (MAE)",
+                    f"£{mae:,.2f}"
+                )
+
+                if len(y_test) >= 2:
+
+                    r2 = evaluation_model.score(
+                        X_test,
+                        y_test
+                    )
+
+                    col2.metric(
+                        "R² Score",
+                        f"{r2:.3f}"
+                    )
+
+                else:
+
+                    col2.metric(
+                        "R² Score",
+                        "Not available"
+                    )
+
+                st.caption(
+                    "MAE measures average prediction error. "
+                    "R² is shown only when the test period has "
+                    "enough observations. A small test dataset "
+                    "can make both metrics unstable."
+                )
+
+                # --------------------------------
+                # Train final model on all data
+                # --------------------------------
+
+                final_model = LinearRegression()
+
+                final_model.fit(X, y)
+
+                # --------------------------------
+                # Predict next six months
+                # --------------------------------
+
+                future_month_numbers = np.arange(
+                    len(monthly_sales),
+                    len(monthly_sales) + 6
+                )
+
+                future_predictions = final_model.predict(
+                    future_month_numbers.reshape(-1, 1)
+                )
+
+                # Revenue cannot be negative
+
+                future_predictions = np.maximum(
+                    future_predictions,
+                    0
+                )
+
+                last_month = monthly_sales[
+                    "InvoiceDate"
+                ].max()
+
+                future_dates = pd.date_range(
+                    start=last_month + pd.offsets.MonthBegin(1),
+                    periods=6,
+                    freq="MS"
+                )
+
+                forecast_df = pd.DataFrame({
+                    "InvoiceDate": future_dates,
+                    "Predicted_Revenue": future_predictions
+                })
+
+                st.subheader("Next Six Months Sales Forecast")
+
+                st.dataframe(
+                    forecast_df,
+                    use_container_width=True
+                )
+
+                # --------------------------------
+                # Actual vs predicted chart
+                # --------------------------------
+
+                actual_chart = pd.DataFrame({
+                    "Month": monthly_sales["InvoiceDate"],
+                    "Revenue": monthly_sales["Revenue"],
+                    "Type": "Historical Sales"
+                })
+
+                forecast_chart = pd.DataFrame({
+                    "Month": forecast_df["InvoiceDate"],
+                    "Revenue": forecast_df["Predicted_Revenue"],
+                    "Type": "Forecast Sales"
+                })
+
+                combined_chart = pd.concat(
+                    [actual_chart, forecast_chart],
+                    ignore_index=True
+                )
+
+                fig = px.line(
+                    combined_chart,
+                    x="Month",
+                    y="Revenue",
+                    color="Type",
+                    markers=True,
+                    title="Historical Sales and Future Forecast"
+                )
+
+                st.plotly_chart(
+                    fig,
+                    use_container_width=True
+                )
+
+                # --------------------------------
+                # Download forecast
+                # --------------------------------
+
+                forecast_csv = forecast_df.to_csv(
+                    index=False
+                ).encode("utf-8")
+
+                st.download_button(
+                    label="Download Sales Forecast CSV",
+                    data=forecast_csv,
+                    file_name="sales_forecast.csv",
+                    mime="text/csv"
+                )
+
+                st.info(
+                    "This is a basic trend-based forecast. "
+                    "It does not yet account for seasonality, "
+                    "holidays, promotions or other business factors."
+                )
 
         # ==================================
         # 13. DOWNLOAD CLEANED DATA
