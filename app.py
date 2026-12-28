@@ -4,6 +4,7 @@ import pandas as pd
 import numpy as np
 import plotly.express as px
 
+from io import BytesIO
 from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LinearRegression
@@ -170,10 +171,126 @@ else:
 
         df["Revenue"] = df["Quantity"] * df["UnitPrice"]
 
+                # ==================================
+        # INTERACTIVE DATE FILTERS
+        # ==================================
+
+        st.sidebar.header("Sales Date Filters")
+
+        min_date = df["InvoiceDate"].min().date()
+        max_date = df["InvoiceDate"].max().date()
+
+        start_date = st.sidebar.date_input(
+            "Start Date",
+            value=min_date,
+            min_value=min_date,
+            max_value=max_date
+        )
+
+        end_date = st.sidebar.date_input(
+            "End Date",
+            value=max_date,
+            min_value=min_date,
+            max_value=max_date
+        )
+
+        if start_date > end_date:
+            st.error("Start Date cannot be after End Date.")
+            st.stop()
+
+        # Apply selected date range
+
+        df = df[
+            (df["InvoiceDate"].dt.date >= start_date) &
+            (df["InvoiceDate"].dt.date <= end_date)
+        ].copy()
+
+        if df.empty:
+            st.warning("No sales records found for this date range.")
+            st.stop()
+
+        st.sidebar.success("Date filter applied successfully!")
         if df.empty:
             st.error("No valid sales records remain after cleaning.")
             st.stop()
 
+                # ==================================
+        # EXCEL BUSINESS REPORT
+        # ==================================
+
+        st.sidebar.divider()
+        st.sidebar.subheader("Business Reports")
+
+        # Create report summaries
+
+        product_report = (
+            df.groupby("Description", as_index=False)
+            .agg(
+                Total_Quantity=("Quantity", "sum"),
+                Total_Revenue=("Revenue", "sum")
+            )
+            .sort_values("Total_Revenue", ascending=False)
+        )
+
+        country_report = (
+            df.groupby("Country", as_index=False)
+            .agg(
+                Total_Revenue=("Revenue", "sum"),
+                Total_Orders=("InvoiceNo", "nunique")
+            )
+            .sort_values("Total_Revenue", ascending=False)
+        )
+
+        customer_report = (
+            df.groupby("CustomerID", as_index=False)
+            .agg(
+                Total_Spending=("Revenue", "sum"),
+                Total_Orders=("InvoiceNo", "nunique")
+            )
+            .sort_values("Total_Spending", ascending=False)
+        )
+
+        # Create Excel workbook in memory
+
+        excel_buffer = BytesIO()
+
+        with pd.ExcelWriter(
+            excel_buffer,
+            engine="xlsxwriter"
+        ) as writer:
+
+            df.to_excel(
+                writer,
+                sheet_name="Sales Data",
+                index=False
+            )
+
+            product_report.to_excel(
+                writer,
+                sheet_name="Product Report",
+                index=False
+            )
+
+            country_report.to_excel(
+                writer,
+                sheet_name="Country Report",
+                index=False
+            )
+
+            customer_report.to_excel(
+                writer,
+                sheet_name="Customer Report",
+                index=False
+            )
+
+        excel_buffer.seek(0)
+
+        st.sidebar.download_button(
+            label="Download Complete Excel Report",
+            data=excel_buffer.getvalue(),
+            file_name="ecommerce_business_report.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
         # ==================================
         # 7. BUSINESS KPIs
         # ==================================
