@@ -1,4 +1,9 @@
 
+# ============================================================
+# E-COMMERCE SALES INTELLIGENCE
+# Complete Streamlit Application
+# ============================================================
+
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -9,9 +14,10 @@ from sklearn.cluster import KMeans
 from sklearn.preprocessing import StandardScaler
 from sklearn.linear_model import LinearRegression
 
-# ==========================================
+
+# ============================================================
 # 1. WEBSITE CONFIGURATION
-# ==========================================
+# ============================================================
 
 st.set_page_config(
     page_title="E-commerce Sales Intelligence",
@@ -19,14 +25,97 @@ st.set_page_config(
     layout="wide"
 )
 
+
+# ============================================================
+# 2. HELPER FUNCTIONS
+# ============================================================
+
+def money(value):
+    return f"£{value:,.2f}"
+
+
+def create_excel_report(data):
+    product_report = (
+        data.dropna(subset=["Description"])
+        .groupby("Description", as_index=False)
+        .agg(
+            Total_Quantity=("Quantity", "sum"),
+            Total_Revenue=("Revenue", "sum")
+        )
+        .sort_values("Total_Revenue", ascending=False)
+    )
+
+    country_report = (
+        data.groupby("Country", as_index=False)
+        .agg(
+            Total_Revenue=("Revenue", "sum"),
+            Total_Orders=("InvoiceNo", "nunique")
+        )
+        .sort_values("Total_Revenue", ascending=False)
+    ) if "Country" in data.columns else pd.DataFrame()
+
+    customer_report = (
+        data.dropna(subset=["CustomerID"])
+        .groupby("CustomerID", as_index=False)
+        .agg(
+            Total_Spending=("Revenue", "sum"),
+            Total_Orders=("InvoiceNo", "nunique")
+        )
+        .sort_values("Total_Spending", ascending=False)
+    ) if "CustomerID" in data.columns else pd.DataFrame()
+
+    buffer = BytesIO()
+
+    with pd.ExcelWriter(buffer, engine="xlsxwriter") as writer:
+        data.to_excel(
+            writer,
+            sheet_name="Sales Data",
+            index=False
+        )
+
+        product_report.to_excel(
+            writer,
+            sheet_name="Product Report",
+            index=False
+        )
+
+        country_report.to_excel(
+            writer,
+            sheet_name="Country Report",
+            index=False
+        )
+
+        customer_report.to_excel(
+            writer,
+            sheet_name="Customer Report",
+            index=False
+        )
+
+    buffer.seek(0)
+    return buffer.getvalue()
+
+
+# ============================================================
+# 3. WEBSITE HEADER
+# ============================================================
+
 st.title("📊 E-commerce Sales Intelligence")
-st.markdown("### Sales Analysis and Business Intelligence Platform")
-st.write("Analyze sales, products, customers and business performance.")
+
+st.subheader(
+    "Sales Analytics, Customer Intelligence and Forecasting"
+)
+
+st.write(
+    "An interactive business intelligence platform "
+    "for understanding e-commerce performance."
+)
+
 st.divider()
 
-# ==========================================
-# 2. SIDEBAR
-# ==========================================
+
+# ============================================================
+# 4. SIDEBAR NAVIGATION
+# ============================================================
 
 st.sidebar.title("Navigation")
 
@@ -37,22 +126,14 @@ page = st.sidebar.radio(
         "Product Analysis",
         "Regional Analysis",
         "Customer Analysis",
-        "Customer Segmentation"
-    ]
-)
-page = st.sidebar.radio(
-    "Choose a section",
-    [
-        "Executive Dashboard",
-        "Product Analysis",
-        "Regional Analysis",
-        "Customer Analysis",
         "Customer Segmentation",
-        "Sales Forecasting"
+        "Sales Forecasting",
+        "Business Insights"
     ]
 )
 
 st.sidebar.divider()
+
 st.sidebar.subheader("Upload Sales Dataset")
 
 uploaded_file = st.sidebar.file_uploader(
@@ -60,54 +141,66 @@ uploaded_file = st.sidebar.file_uploader(
     type=["csv", "xlsx"]
 )
 
-# ==========================================
-# 3. DATA UPLOAD
-# ==========================================
+st.sidebar.caption(
+    "Supported dataset: Online Retail CSV or Excel."
+)
+
+
+# ============================================================
+# 5. UPLOAD INSTRUCTIONS
+# ============================================================
 
 if uploaded_file is None:
 
-    st.info("Upload your Online Retail dataset using the sidebar.")
+    st.info(
+        "Upload your sales dataset using the sidebar "
+        "to start analysing your business."
+    )
 
-    st.subheader("Website Features")
+    st.subheader("Available Website Features")
 
     col1, col2, col3 = st.columns(3)
 
     col1.metric("Sales Analytics", "Available")
-    col2.metric("Customer Analysis", "Available")
-    col3.metric("Machine Learning", "New")
+    col2.metric("Customer Segmentation", "Available")
+    col3.metric("Sales Forecasting", "Available")
 
-    st.markdown("""
-    **Available features:**
+    st.markdown(
+        """
+        ### What this platform can do
 
-    - Business performance dashboard
-    - Product sales analysis
-    - Regional sales analysis
-    - Customer spending analysis
-    - RFM customer segmentation
-    - K-Means clustering
-    - Downloadable sales data
-    """)
+        - Analyse total revenue and orders.
+        - Identify top-performing products.
+        - Compare sales across countries.
+        - Analyse customer purchasing behaviour.
+        - Segment customers using RFM and K-Means.
+        - Forecast the next six months of revenue.
+        - Generate automatic business insights.
+        - Download CSV and Excel reports.
+        """
+    )
+
+
+# ============================================================
+# 6. PROCESS UPLOADED DATA
+# ============================================================
 
 else:
 
     try:
 
-        # ==================================
-        # 4. READ DATASET
-        # ==================================
+        # Read CSV or Excel file
 
         if uploaded_file.name.lower().endswith(".csv"):
             df = pd.read_csv(uploaded_file)
         else:
             df = pd.read_excel(uploaded_file)
 
+        # Clean column names
+
         df.columns = df.columns.astype(str).str.strip()
 
-        st.success("Dataset uploaded successfully!")
-
-        # ==================================
-        # 5. CHECK REQUIRED COLUMNS
-        # ==================================
+        # Check required columns
 
         required_columns = [
             "InvoiceNo",
@@ -117,83 +210,863 @@ else:
         ]
 
         missing_columns = [
-            col for col in required_columns
-            if col not in df.columns
+            column for column in required_columns
+            if column not in df.columns
         ]
 
         if missing_columns:
             st.error(
-                "Missing columns: " + ", ".join(missing_columns)
+                "Missing required columns: "
+                + ", ".join(missing_columns)
             )
             st.stop()
 
-        "Customer Segmentation",
-        "Sales Forecasting",
-        "Business Insights"
-                # ==================================
-        # BUSINESS INSIGHTS
-        # ==================================
+        # Convert data types
+
+        df["InvoiceDate"] = pd.to_datetime(
+            df["InvoiceDate"],
+            errors="coerce",
+            dayfirst=True
+        )
+
+        df["Quantity"] = pd.to_numeric(
+            df["Quantity"],
+            errors="coerce"
+        )
+
+        df["UnitPrice"] = pd.to_numeric(
+            df["UnitPrice"],
+            errors="coerce"
+        )
+
+        df["InvoiceNo"] = df["InvoiceNo"].astype(str).str.strip()
+
+        if "CustomerID" in df.columns:
+            df["CustomerID"] = pd.to_numeric(
+                df["CustomerID"],
+                errors="coerce"
+            )
+
+        # Remove duplicates and invalid rows
+
+        df = df.drop_duplicates()
+
+        df = df.dropna(
+            subset=[
+                "InvoiceNo",
+                "InvoiceDate",
+                "Quantity",
+                "UnitPrice"
+            ]
+        )
+
+        # Exclude cancelled orders
+
+        df = df[
+            ~df["InvoiceNo"].str.upper().str.startswith("C")
+        ].copy()
+
+        # Keep positive sales
+
+        df = df[
+            (df["Quantity"] > 0) &
+            (df["UnitPrice"] > 0)
+        ].copy()
+
+        # Calculate revenue
+
+        df["Revenue"] = (
+            df["Quantity"] * df["UnitPrice"]
+        )
+
+        if df.empty:
+            st.warning(
+                "No valid sales records remain after cleaning."
+            )
+            st.stop()
+
+        st.success(
+            f"Dataset loaded successfully: {len(df):,} sales records."
+        )
+
+
+        # ====================================================
+        # 7. INTERACTIVE DATE FILTERS
+        # ====================================================
+
+        st.sidebar.divider()
+        st.sidebar.subheader("Sales Date Filters")
+
+        min_date = df["InvoiceDate"].min().date()
+        max_date = df["InvoiceDate"].max().date()
+
+        start_date = st.sidebar.date_input(
+            "Start Date",
+            value=min_date,
+            min_value=min_date,
+            max_value=max_date
+        )
+
+        end_date = st.sidebar.date_input(
+            "End Date",
+            value=max_date,
+            min_value=min_date,
+            max_value=max_date
+        )
+
+        if start_date > end_date:
+            st.error(
+                "Start Date cannot be later than End Date."
+            )
+            st.stop()
+
+        df = df[
+            (df["InvoiceDate"].dt.date >= start_date) &
+            (df["InvoiceDate"].dt.date <= end_date)
+        ].copy()
+
+        if df.empty:
+            st.warning(
+                "No sales records found in the selected date range."
+            )
+            st.stop()
+
+        st.sidebar.success("Date filter applied")
+
+
+        # ====================================================
+        # 8. BUSINESS KPIs
+        # ====================================================
+
+        total_revenue = df["Revenue"].sum()
+
+        total_orders = df["InvoiceNo"].nunique()
+
+        total_quantity = df["Quantity"].sum()
+
+        total_customers = (
+            df["CustomerID"].nunique()
+            if "CustomerID" in df.columns else 0
+        )
+
+        average_order_value = (
+            total_revenue / total_orders
+            if total_orders > 0 else 0
+        )
+
+
+        # ====================================================
+        # 9. EXCEL REPORT DOWNLOAD
+        # ====================================================
+
+        st.sidebar.divider()
+        st.sidebar.subheader("Business Reports")
+
+        excel_data = create_excel_report(df)
+
+        st.sidebar.download_button(
+            label="Download Complete Excel Report",
+            data=excel_data,
+            file_name="ecommerce_business_report.xlsx",
+            mime=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            )
+        )
+
+
+        # ====================================================
+        # 10. EXECUTIVE DASHBOARD
+        # ====================================================
+
+        if page == "Executive Dashboard":
+
+            st.header("Executive Dashboard")
+
+            c1, c2, c3, c4 = st.columns(4)
+
+            c1.metric(
+                "Total Revenue",
+                money(total_revenue)
+            )
+
+            c2.metric(
+                "Total Orders",
+                f"{total_orders:,}"
+            )
+
+            c3.metric(
+                "Total Customers",
+                f"{total_customers:,}"
+            )
+
+            c4.metric(
+                "Average Order Value",
+                money(average_order_value)
+            )
+
+            st.subheader("Monthly Revenue")
+
+            monthly_sales = (
+                df.set_index("InvoiceDate")
+                .resample("MS")["Revenue"]
+                .sum()
+                .reset_index()
+            )
+
+            fig = px.line(
+                monthly_sales,
+                x="InvoiceDate",
+                y="Revenue",
+                markers=True,
+                title="Monthly Sales Performance"
+            )
+
+            st.plotly_chart(
+                fig,
+                use_container_width=True
+            )
+
+            st.subheader("Sales Data Preview")
+
+            st.dataframe(
+                df.head(20),
+                use_container_width=True
+            )
+
+
+        # ====================================================
+        # 11. PRODUCT ANALYSIS
+        # ====================================================
+
+        elif page == "Product Analysis":
+
+            st.header("Product Analysis")
+
+            if "Description" not in df.columns:
+
+                st.warning(
+                    "The Description column is missing."
+                )
+
+            else:
+
+                products = (
+                    df.dropna(subset=["Description"])
+                    .groupby("Description", as_index=False)
+                    .agg(
+                        Revenue=("Revenue", "sum"),
+                        Quantity=("Quantity", "sum")
+                    )
+                    .sort_values(
+                        "Revenue",
+                        ascending=False
+                    )
+                    .head(10)
+                )
+
+                st.subheader("Top 10 Products by Revenue")
+
+                if products.empty:
+                    st.info("No product descriptions available.")
+                else:
+
+                    fig = px.bar(
+                        products,
+                        x="Revenue",
+                        y="Description",
+                        orientation="h",
+                        title="Top Products by Revenue"
+                    )
+
+                    fig.update_layout(
+                        yaxis={"categoryorder": "total ascending"}
+                    )
+
+                    st.plotly_chart(
+                        fig,
+                        use_container_width=True
+                    )
+
+                    st.dataframe(
+                        products,
+                        use_container_width=True
+                    )
+
+
+        # ====================================================
+        # 12. REGIONAL ANALYSIS
+        # ====================================================
+
+        elif page == "Regional Analysis":
+
+            st.header("Regional Sales Analysis")
+
+            if "Country" not in df.columns:
+
+                st.warning("Country column is missing.")
+
+            else:
+
+                countries = (
+                    df.groupby("Country", as_index=False)
+                    .agg(
+                        Revenue=("Revenue", "sum"),
+                        Orders=("InvoiceNo", "nunique")
+                    )
+                    .sort_values(
+                        "Revenue",
+                        ascending=False
+                    )
+                )
+
+                st.subheader("Top 10 Countries")
+
+                fig = px.bar(
+                    countries.head(10),
+                    x="Country",
+                    y="Revenue",
+                    title="Revenue by Country"
+                )
+
+                st.plotly_chart(
+                    fig,
+                    use_container_width=True
+                )
+
+                st.dataframe(
+                    countries,
+                    use_container_width=True
+                )
+
+
+        # ====================================================
+        # 13. CUSTOMER ANALYSIS
+        # ====================================================
+
+        elif page == "Customer Analysis":
+
+            st.header("Customer Analysis")
+
+            if "CustomerID" not in df.columns:
+
+                st.warning("CustomerID column is missing.")
+
+            else:
+
+                customer_data = (
+                    df.dropna(subset=["CustomerID"])
+                    .groupby("CustomerID", as_index=False)
+                    .agg(
+                        Total_Spending=("Revenue", "sum"),
+                        Total_Orders=("InvoiceNo", "nunique")
+                    )
+                    .sort_values(
+                        "Total_Spending",
+                        ascending=False
+                    )
+                )
+
+                st.subheader("Top 10 Customers")
+
+                st.dataframe(
+                    customer_data.head(10),
+                    use_container_width=True
+                )
+
+                if not customer_data.empty:
+
+                    fig = px.histogram(
+                        customer_data,
+                        x="Total_Spending",
+                        nbins=40,
+                        title="Customer Spending Distribution"
+                    )
+
+                    st.plotly_chart(
+                        fig,
+                        use_container_width=True
+                    )
+
+
+        # ====================================================
+        # 14. CUSTOMER SEGMENTATION: RFM + K-MEANS
+        # ====================================================
+
+        elif page == "Customer Segmentation":
+
+            st.header("Customer Segmentation")
+
+            st.write(
+                "Group customers using Recency, Frequency "
+                "and Monetary value."
+            )
+
+            if "CustomerID" not in df.columns:
+
+                st.warning(
+                    "CustomerID is required for segmentation."
+                )
+
+            else:
+
+                customer_transactions = df.dropna(
+                    subset=["CustomerID"]
+                ).copy()
+
+                if customer_transactions.empty:
+
+                    st.warning(
+                        "No valid customer records available."
+                    )
+
+                else:
+
+                    reference_date = (
+                        customer_transactions["InvoiceDate"].max()
+                        + pd.Timedelta(days=1)
+                    )
+
+                    rfm = (
+                        customer_transactions
+                        .groupby("CustomerID")
+                        .agg(
+                            Recency=(
+                                "InvoiceDate",
+                                lambda x: (
+                                    reference_date - x.max()
+                                ).days
+                            ),
+                            Frequency=(
+                                "InvoiceNo",
+                                "nunique"
+                            ),
+                            Monetary=(
+                                "Revenue",
+                                "sum"
+                            )
+                        )
+                        .reset_index()
+                    )
+
+                    if len(rfm) < 3:
+
+                        st.warning(
+                            "At least three customers are required "
+                            "for three-group K-Means segmentation."
+                        )
+
+                    else:
+
+                        # Transform skewed values
+
+                        rfm_features = rfm[
+                            ["Recency", "Frequency", "Monetary"]
+                        ].copy()
+
+                        rfm_features = np.log1p(
+                            rfm_features.clip(lower=0)
+                        )
+
+                        # Standardise features
+
+                        scaler = StandardScaler()
+
+                        scaled_features = scaler.fit_transform(
+                            rfm_features
+                        )
+
+                        # K-Means model
+
+                        model = KMeans(
+                            n_clusters=3,
+                            random_state=42,
+                            n_init=10
+                        )
+
+                        rfm["Cluster"] = model.fit_predict(
+                            scaled_features
+                        )
+
+                        # Rank clusters:
+                        # lower recency and higher frequency/monetary
+                        # indicate stronger customer value.
+
+                        cluster_summary = (
+                            rfm.groupby("Cluster")
+                            .agg(
+                                Recency=("Recency", "mean"),
+                                Frequency=("Frequency", "mean"),
+                                Monetary=("Monetary", "mean")
+                            )
+                        )
+
+                        cluster_summary["ValueScore"] = (
+                            -cluster_summary["Recency"].rank(
+                                ascending=True
+                            )
+                            + cluster_summary["Frequency"].rank(
+                                ascending=True
+                            )
+                            + cluster_summary["Monetary"].rank(
+                                ascending=True
+                            )
+                        )
+
+                        ranked_clusters = (
+                            cluster_summary["ValueScore"]
+                            .sort_values(ascending=False)
+                            .index.tolist()
+                        )
+
+                        cluster_names = {
+                            ranked_clusters[0]: "High Value",
+                            ranked_clusters[1]: "Regular",
+                            ranked_clusters[2]: "Needs Attention"
+                        }
+
+                        rfm["Segment"] = (
+                            rfm["Cluster"].map(cluster_names)
+                        )
+
+                        st.subheader("Customer Segment Summary")
+
+                        segment_summary = (
+                            rfm.groupby("Segment")
+                            .agg(
+                                Customers=("CustomerID", "count"),
+                                Average_Recency=("Recency", "mean"),
+                                Average_Frequency=("Frequency", "mean"),
+                                Average_Monetary=("Monetary", "mean")
+                            )
+                            .reset_index()
+                        )
+
+                        st.dataframe(
+                            segment_summary,
+                            use_container_width=True
+                        )
+
+                        st.subheader("Customer Segment Distribution")
+
+                        segment_counts = (
+                            rfm["Segment"].value_counts()
+                            .rename_axis("Segment")
+                            .reset_index(name="Customers")
+                        )
+
+                        fig = px.pie(
+                            segment_counts,
+                            names="Segment",
+                            values="Customers",
+                            title="Customer Segments"
+                        )
+
+                        st.plotly_chart(
+                            fig,
+                            use_container_width=True
+                        )
+
+                        st.subheader("Customer Value Map")
+
+                        fig = px.scatter(
+                            rfm,
+                            x="Frequency",
+                            y="Monetary",
+                            color="Segment",
+                            hover_data=["CustomerID", "Recency"],
+                            title="Customer Frequency vs Spending"
+                        )
+
+                        st.plotly_chart(
+                            fig,
+                            use_container_width=True
+                        )
+
+                        st.subheader("Customer-Level Segmentation")
+
+                        st.dataframe(
+                            rfm.sort_values(
+                                "Monetary",
+                                ascending=False
+                            ),
+                            use_container_width=True
+                        )
+
+                        segmentation_csv = rfm.to_csv(
+                            index=False
+                        ).encode("utf-8")
+
+                        st.download_button(
+                            "Download Customer Segmentation CSV",
+                            data=segmentation_csv,
+                            file_name="customer_segmentation.csv",
+                            mime="text/csv"
+                        )
+
+                        st.caption(
+                            "Segment names are heuristic labels based "
+                            "on relative RFM cluster averages."
+                        )
+
+
+        # ====================================================
+        # 15. SALES FORECASTING
+        # ====================================================
+
+        elif page == "Sales Forecasting":
+
+            st.header("Sales Forecasting")
+
+            st.write(
+                "A basic Linear Regression model estimates "
+                "the next six months of revenue."
+            )
+
+            monthly_sales = (
+                df.set_index("InvoiceDate")
+                .resample("MS")["Revenue"]
+                .sum()
+                .reset_index()
+            )
+
+            if len(monthly_sales) < 3:
+
+                st.warning(
+                    "At least three months of sales data are "
+                    "required for this forecasting model."
+                )
+
+            else:
+
+                monthly_sales["Month_Number"] = np.arange(
+                    len(monthly_sales)
+                )
+
+                X = monthly_sales[
+                    ["Month_Number"]
+                ]
+
+                y = monthly_sales["Revenue"]
+
+                # Evaluate on the latest observations
+
+                split_point = max(
+                    2,
+                    int(len(monthly_sales) * 0.8)
+                )
+
+                split_point = min(
+                    split_point,
+                    len(monthly_sales) - 1
+                )
+
+                X_train = X.iloc[:split_point]
+                X_test = X.iloc[split_point:]
+
+                y_train = y.iloc[:split_point]
+                y_test = y.iloc[split_point:]
+
+                evaluation_model = LinearRegression()
+
+                evaluation_model.fit(
+                    X_train,
+                    y_train
+                )
+
+                test_predictions = evaluation_model.predict(
+                    X_test
+                )
+
+                mae = np.mean(
+                    np.abs(
+                        y_test.to_numpy() - test_predictions
+                    )
+                )
+
+                st.subheader("Model Evaluation")
+
+                col1, col2 = st.columns(2)
+
+                col1.metric(
+                    "Mean Absolute Error",
+                    money(mae)
+                )
+
+                if len(y_test) >= 2:
+
+                    r2 = evaluation_model.score(
+                        X_test,
+                        y_test
+                    )
+
+                    col2.metric(
+                        "R² Score",
+                        f"{r2:.3f}"
+                    )
+
+                else:
+
+                    col2.metric(
+                        "R² Score",
+                        "Not available"
+                    )
+
+                st.caption(
+                    "This is a simple trend model. Evaluation scores "
+                    "may be unstable with a small test dataset."
+                )
+
+                # Train final model using all historical data
+
+                final_model = LinearRegression()
+
+                final_model.fit(X, y)
+
+                future_month_numbers = pd.DataFrame({
+                    "Month_Number": np.arange(
+                        len(monthly_sales),
+                        len(monthly_sales) + 6
+                    )
+                })
+
+                future_predictions = final_model.predict(
+                    future_month_numbers
+                )
+
+                future_predictions = np.maximum(
+                    future_predictions,
+                    0
+                )
+
+                last_month = monthly_sales[
+                    "InvoiceDate"
+                ].max()
+
+                future_dates = pd.date_range(
+                    start=(
+                        last_month + pd.offsets.MonthBegin(1)
+                    ),
+                    periods=6,
+                    freq="MS"
+                )
+
+                forecast_df = pd.DataFrame({
+                    "InvoiceDate": future_dates,
+                    "Predicted_Revenue": future_predictions
+                })
+
+                st.subheader("Next Six Months Forecast")
+
+                st.dataframe(
+                    forecast_df,
+                    use_container_width=True
+                )
+
+                actual_chart = pd.DataFrame({
+                    "Month": monthly_sales["InvoiceDate"],
+                    "Revenue": monthly_sales["Revenue"],
+                    "Type": "Historical Sales"
+                })
+
+                forecast_chart = pd.DataFrame({
+                    "Month": forecast_df["InvoiceDate"],
+                    "Revenue": forecast_df["Predicted_Revenue"],
+                    "Type": "Forecast Sales"
+                })
+
+                combined_chart = pd.concat(
+                    [actual_chart, forecast_chart],
+                    ignore_index=True
+                )
+
+                fig = px.line(
+                    combined_chart,
+                    x="Month",
+                    y="Revenue",
+                    color="Type",
+                    markers=True,
+                    title="Historical Sales and Forecast"
+                )
+
+                st.plotly_chart(
+                    fig,
+                    use_container_width=True
+                )
+
+                forecast_csv = forecast_df.to_csv(
+                    index=False
+                ).encode("utf-8")
+
+                st.download_button(
+                    "Download Sales Forecast CSV",
+                    data=forecast_csv,
+                    file_name="sales_forecast.csv",
+                    mime="text/csv"
+                )
+
+                st.info(
+                    "This basic model does not account for "
+                    "seasonality, holidays, promotions or market changes."
+                )
+
+
+        # ====================================================
+        # 16. BUSINESS INSIGHTS
+        # ====================================================
 
         elif page == "Business Insights":
 
             st.header("Business Insights")
 
             st.write(
-                "Automatically generated insights from your sales data."
+                "Automatically generated observations "
+                "from your selected sales data."
             )
 
-            # --------------------------------
-            # 1. Best-performing product
-            # --------------------------------
+            # Top product
 
             st.subheader("Top Performing Product")
 
-            product_data = (
-                df.dropna(subset=["Description"])
-                .groupby("Description")["Revenue"]
-                .sum()
-                .sort_values(ascending=False)
-            )
+            if "Description" in df.columns:
 
-            if not product_data.empty:
-
-                best_product = product_data.index[0]
-                best_product_revenue = product_data.iloc[0]
-
-                st.success(
-                    f"Your highest-revenue product is "
-                    f"{best_product}, generating "
-                    f"£{best_product_revenue:,.2f}."
+                product_data = (
+                    df.dropna(subset=["Description"])
+                    .groupby("Description")["Revenue"]
+                    .sum()
+                    .sort_values(ascending=False)
                 )
 
-            else:
-                st.info("Product information is unavailable.")
+                if not product_data.empty:
 
-            # --------------------------------
-            # 2. Best-performing country
-            # --------------------------------
+                    st.success(
+                        f"{product_data.index[0]} generated "
+                        f"{money(product_data.iloc[0])} in revenue."
+                    )
+
+                else:
+                    st.info("No product descriptions available.")
+
+            # Top country
 
             st.subheader("Top Performing Country")
 
-            country_data = (
-                df.groupby("Country")["Revenue"]
-                .sum()
-                .sort_values(ascending=False)
-            )
+            if "Country" in df.columns:
 
-            if not country_data.empty:
-
-                best_country = country_data.index[0]
-                country_revenue = country_data.iloc[0]
-
-                st.success(
-                    f"{best_country} generates the highest "
-                    f"revenue: £{country_revenue:,.2f}."
+                country_data = (
+                    df.groupby("Country")["Revenue"]
+                    .sum()
+                    .sort_values(ascending=False)
                 )
 
-            # --------------------------------
-            # 3. Sales by weekday
-            # --------------------------------
+                if not country_data.empty:
+
+                    st.success(
+                        f"{country_data.index[0]} generated "
+                        f"{money(country_data.iloc[0])} in revenue."
+                    )
+
+            # Weekday analysis
 
             st.subheader("Sales by Day of the Week")
 
@@ -220,7 +1093,7 @@ else:
                 .reset_index()
             )
 
-            fig_weekday = px.bar(
+            fig = px.bar(
                 weekday_sales,
                 x="Day",
                 y="Revenue",
@@ -228,7 +1101,7 @@ else:
             )
 
             st.plotly_chart(
-                fig_weekday,
+                fig,
                 use_container_width=True
             )
 
@@ -240,13 +1113,11 @@ else:
                 ]
 
                 st.info(
-                    f"Your strongest sales day in the selected "
-                    f"period is {best_day}."
+                    f"Your strongest sales day in this period "
+                    f"is {best_day}."
                 )
 
-            # --------------------------------
-            # 4. Monthly revenue trend
-            # --------------------------------
+            # Monthly trend
 
             st.subheader("Monthly Revenue Trend")
 
@@ -259,16 +1130,16 @@ else:
 
             if len(monthly_data) >= 2:
 
-                fig_monthly = px.line(
+                fig = px.line(
                     monthly_data,
                     x="InvoiceDate",
                     y="Revenue",
                     markers=True,
-                    title="Monthly Revenue Trend"
+                    title="Monthly Revenue"
                 )
 
                 st.plotly_chart(
-                    fig_monthly,
+                    fig,
                     use_container_width=True
                 )
 
@@ -282,27 +1153,23 @@ else:
 
                 if first_revenue > 0:
 
-                    percentage_change = (
+                    change = (
                         (latest_revenue - first_revenue)
                         / first_revenue
                     ) * 100
 
-                    if percentage_change > 0:
+                    if change > 0:
 
                         st.success(
-                            f"Revenue increased by "
-                            f"{percentage_change:.2f}% "
-                            f"between the first and last "
-                            f"months in the selected period."
+                            f"Revenue increased by {change:.2f}% "
+                            "between the first and last months."
                         )
 
-                    elif percentage_change < 0:
+                    elif change < 0:
 
                         st.warning(
-                            f"Revenue decreased by "
-                            f"{abs(percentage_change):.2f}% "
-                            f"between the first and last "
-                            f"months in the selected period."
+                            f"Revenue decreased by {abs(change):.2f}% "
+                            "between the first and last months."
                         )
 
                     else:
@@ -312,865 +1179,45 @@ else:
                             "the first and last months."
                         )
 
-                else:
-
-                    st.info(
-                        "Percentage change cannot be calculated "
-                        "because the first month's revenue is zero."
-                    )
-
             else:
 
                 st.info(
-                    "At least two months of sales data are "
-                    "required to display a monthly trend."
+                    "At least two months are needed for a "
+                    "monthly revenue comparison."
                 )
 
-            # --------------------------------
-            # 5. Business summary
-            # --------------------------------
+            # Business summary
 
             st.subheader("Business Summary")
 
-            total_revenue = df["Revenue"].sum()
+            c1, c2 = st.columns(2)
 
-            total_orders = df["InvoiceNo"].nunique()
-
-            total_customers = df["CustomerID"].nunique()
-
-            average_order_value = (
-                total_revenue / total_orders
-                if total_orders > 0 else 0
-            )
-
-            col1, col2 = st.columns(2)
-
-            col1.metric(
+            c1.metric(
                 "Total Revenue",
-                f"£{total_revenue:,.2f}"
+                money(total_revenue)
             )
 
-            col2.metric(
+            c2.metric(
                 "Total Orders",
                 f"{total_orders:,}"
             )
 
-            col3, col4 = st.columns(2)
+            c3, c4 = st.columns(2)
 
-            col3.metric(
+            c3.metric(
                 "Total Customers",
                 f"{total_customers:,}"
             )
 
-            col4.metric(
+            c4.metric(
                 "Average Order Value",
-                f"£{average_order_value:,.2f}"
-            )
-        # ==================================
-        # 6. DATA CLEANING
-        # ==================================
-
-        df["InvoiceDate"] = pd.to_datetime(
-            df["InvoiceDate"],
-            errors="coerce",
-            dayfirst=True
-        )
-
-        df["Quantity"] = pd.to_numeric(
-            df["Quantity"],
-            errors="coerce"
-        )
-
-        df["UnitPrice"] = pd.to_numeric(
-            df["UnitPrice"],
-            errors="coerce"
-        )
-
-        df["InvoiceNo"] = df["InvoiceNo"].astype(str).str.strip()
-
-        df = df.drop_duplicates()
-
-        df = df.dropna(
-            subset=[
-                "InvoiceNo",
-                "InvoiceDate",
-                "Quantity",
-                "UnitPrice"
-            ]
-        )
-
-        df = df[
-            ~df["InvoiceNo"].str.upper().str.startswith("C")
-        ]
-
-        df = df[
-            (df["Quantity"] > 0) &
-            (df["UnitPrice"] > 0)
-        ].copy()
-
-        df["Revenue"] = df["Quantity"] * df["UnitPrice"]
-
-                # ==================================
-        # INTERACTIVE DATE FILTERS
-        # ==================================
-
-        st.sidebar.header("Sales Date Filters")
-
-        min_date = df["InvoiceDate"].min().date()
-        max_date = df["InvoiceDate"].max().date()
-
-        start_date = st.sidebar.date_input(
-            "Start Date",
-            value=min_date,
-            min_value=min_date,
-            max_value=max_date
-        )
-
-        end_date = st.sidebar.date_input(
-            "End Date",
-            value=max_date,
-            min_value=min_date,
-            max_value=max_date
-        )
-
-        if start_date > end_date:
-            st.error("Start Date cannot be after End Date.")
-            st.stop()
-
-        # Apply selected date range
-
-        df = df[
-            (df["InvoiceDate"].dt.date >= start_date) &
-            (df["InvoiceDate"].dt.date <= end_date)
-        ].copy()
-
-        if df.empty:
-            st.warning("No sales records found for this date range.")
-            st.stop()
-
-        st.sidebar.success("Date filter applied successfully!")
-        if df.empty:
-            st.error("No valid sales records remain after cleaning.")
-            st.stop()
-
-                # ==================================
-        # EXCEL BUSINESS REPORT
-        # ==================================
-
-        st.sidebar.divider()
-        st.sidebar.subheader("Business Reports")
-
-        # Create report summaries
-
-        product_report = (
-            df.groupby("Description", as_index=False)
-            .agg(
-                Total_Quantity=("Quantity", "sum"),
-                Total_Revenue=("Revenue", "sum")
-            )
-            .sort_values("Total_Revenue", ascending=False)
-        )
-
-        country_report = (
-            df.groupby("Country", as_index=False)
-            .agg(
-                Total_Revenue=("Revenue", "sum"),
-                Total_Orders=("InvoiceNo", "nunique")
-            )
-            .sort_values("Total_Revenue", ascending=False)
-        )
-
-        customer_report = (
-            df.groupby("CustomerID", as_index=False)
-            .agg(
-                Total_Spending=("Revenue", "sum"),
-                Total_Orders=("InvoiceNo", "nunique")
-            )
-            .sort_values("Total_Spending", ascending=False)
-        )
-
-        # Create Excel workbook in memory
-
-        excel_buffer = BytesIO()
-
-        with pd.ExcelWriter(
-            excel_buffer,
-            engine="xlsxwriter"
-        ) as writer:
-
-            df.to_excel(
-                writer,
-                sheet_name="Sales Data",
-                index=False
+                money(average_order_value)
             )
 
-            product_report.to_excel(
-                writer,
-                sheet_name="Product Report",
-                index=False
-            )
 
-            country_report.to_excel(
-                writer,
-                sheet_name="Country Report",
-                index=False
-            )
-
-            customer_report.to_excel(
-                writer,
-                sheet_name="Customer Report",
-                index=False
-            )
-
-        excel_buffer.seek(0)
-
-        st.sidebar.download_button(
-            label="Download Complete Excel Report",
-            data=excel_buffer.getvalue(),
-            file_name="ecommerce_business_report.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        )
-        # ==================================
-        # 7. BUSINESS KPIs
-        # ==================================
-
-        total_revenue = df["Revenue"].sum()
-        total_orders = df["InvoiceNo"].nunique()
-        total_quantity = df["Quantity"].sum()
-
-        if "CustomerID" in df.columns:
-            total_customers = df["CustomerID"].nunique()
-        else:
-            total_customers = 0
-
-        average_order_value = (
-            total_revenue / total_orders
-            if total_orders > 0 else 0
-        )
-
-        st.sidebar.success("Data ready for analysis")
-
-        # ==================================
-        # 8. EXECUTIVE DASHBOARD
-        # ==================================
-
-        if page == "Executive Dashboard":
-
-            st.header("Executive Dashboard")
-
-            c1, c2, c3, c4 = st.columns(4)
-
-            c1.metric("Total Revenue", f"£{total_revenue:,.2f}")
-            c2.metric("Total Orders", f"{total_orders:,}")
-            c3.metric("Total Customers", f"{total_customers:,}")
-            c4.metric("Average Order Value", f"£{average_order_value:,.2f}")
-
-            st.subheader("Monthly Revenue")
-
-            monthly_sales = (
-                df.set_index("InvoiceDate")
-                .resample("MS")["Revenue"]
-                .sum()
-                .reset_index()
-            )
-
-            fig = px.line(
-                monthly_sales,
-                x="InvoiceDate",
-                y="Revenue",
-                markers=True,
-                title="Monthly Sales Performance"
-            )
-
-            st.plotly_chart(fig, use_container_width=True)
-
-            st.subheader("Sales Data Preview")
-            st.dataframe(df.head(20), use_container_width=True)
-
-        # ==================================
-        # 9. PRODUCT ANALYSIS
-        # ==================================
-
-        elif page == "Product Analysis":
-
-            st.header("Product Analysis")
-
-            if "Description" not in df.columns:
-                st.warning("Product Description column is missing.")
-
-            else:
-
-                products = (
-                    df.groupby("Description")
-                    .agg(
-                        Revenue=("Revenue", "sum"),
-                        Quantity=("Quantity", "sum")
-                    )
-                    .reset_index()
-                    .sort_values("Revenue", ascending=False)
-                    .head(10)
-                )
-
-                fig = px.bar(
-                    products,
-                    x="Revenue",
-                    y="Description",
-                    orientation="h",
-                    title="Top 10 Products by Revenue"
-                )
-
-                fig.update_layout(
-                    yaxis={"categoryorder": "total ascending"}
-                )
-
-                st.plotly_chart(fig, use_container_width=True)
-                st.dataframe(products, use_container_width=True)
-
-        # ==================================
-        # 10. REGIONAL ANALYSIS
-        # ==================================
-
-        elif page == "Regional Analysis":
-
-            st.header("Regional Sales Analysis")
-
-            if "Country" not in df.columns:
-                st.warning("Country column is missing.")
-
-            else:
-
-                countries = (
-                    df.groupby("Country")
-                    .agg(
-                        Revenue=("Revenue", "sum"),
-                        Orders=("InvoiceNo", "nunique")
-                    )
-                    .reset_index()
-                    .sort_values("Revenue", ascending=False)
-                )
-
-                fig = px.bar(
-                    countries.head(10),
-                    x="Country",
-                    y="Revenue",
-                    title="Top 10 Countries by Revenue"
-                )
-
-                st.plotly_chart(fig, use_container_width=True)
-                st.dataframe(countries, use_container_width=True)
-
-        # ==================================
-        # 11. CUSTOMER ANALYSIS
-        # ==================================
-
-        elif page == "Customer Analysis":
-
-            st.header("Customer Analysis")
-
-            if "CustomerID" not in df.columns:
-                st.warning("CustomerID column is missing.")
-
-            else:
-
-                customer_df = df.dropna(
-                    subset=["CustomerID"]
-                ).copy()
-
-                customer_data = (
-                    customer_df.groupby("CustomerID")
-                    .agg(
-                        Total_Spending=("Revenue", "sum"),
-                        Total_Orders=("InvoiceNo", "nunique")
-                    )
-                    .reset_index()
-                    .sort_values("Total_Spending", ascending=False)
-                )
-
-                st.subheader("Top 10 Customers")
-
-                st.dataframe(
-                    customer_data.head(10),
-                    use_container_width=True
-                )
-
-                fig = px.histogram(
-                    customer_data,
-                    x="Total_Spending",
-                    nbins=40,
-                    title="Customer Spending Distribution"
-                )
-
-                st.plotly_chart(fig, use_container_width=True)
-
-        # ==================================
-        # 12. RFM CUSTOMER SEGMENTATION
-        # ==================================
-
-        elif page == "Customer Segmentation":
-
-            st.header("Customer Segmentation")
-            st.write(
-                "Understand customer purchasing behaviour "
-                "using RFM analysis and K-Means clustering."
-            )
-
-            if "CustomerID" not in df.columns:
-
-                st.warning(
-                    "CustomerID is required for customer segmentation."
-                )
-
-            else:
-
-                customer_df = df.dropna(
-                    subset=["CustomerID"]
-                ).copy()
-
-                if customer_df.empty:
-                    st.warning("No valid customer records found.")
-
-                else:
-
-                    # Calculate RFM values
-
-                    reference_date = (
-                        customer_df["InvoiceDate"].max()
-                        + pd.Timedelta(days=1)
-                    )
-
-                    rfm = (
-                        customer_df.groupby("CustomerID")
-                        .agg(
-                            Recency=(
-                                "InvoiceDate",
-                                lambda x: (reference_date - x.max()).days
-                            ),
-                            Frequency=("InvoiceNo", "nunique"),
-                            Monetary=("Revenue", "sum")
-                        )
-                        .reset_index()
-                    )
-
-                    st.subheader("RFM Customer Analysis")
-
-                    st.caption(
-                        "Recency is measured in days. "
-                        "Frequency counts distinct orders. "
-                        "Monetary represents total customer revenue."
-                    )
-
-                    a, b, c = st.columns(3)
-
-                    a.metric(
-                        "Customers Analysed",
-                        f"{len(rfm):,}"
-                    )
-
-                    b.metric(
-                        "Average Orders",
-                        f"{rfm['Frequency'].mean():.1f}"
-                    )
-
-                    c.metric(
-                        "Average Customer Spending",
-                        f"£{rfm['Monetary'].mean():,.2f}"
-                    )
-
-                    st.subheader("RFM Data")
-
-                    st.dataframe(
-                        rfm.sort_values(
-                            "Monetary",
-                            ascending=False
-                        ),
-                        use_container_width=True
-                    )
-
-                    # K-Means clustering
-
-                    st.subheader("K-Means Customer Clustering")
-
-                    if len(rfm) < 3:
-
-                        st.warning(
-                            "At least 3 customers are required "
-                            "for this three-cluster analysis."
-                        )
-
-                    else:
-
-                        rfm_features = rfm[
-                            ["Recency", "Frequency", "Monetary"]
-                        ].copy()
-
-                        # Reduce extreme-value effects
-
-                        rfm_features["Recency"] = np.log1p(
-                            rfm_features["Recency"]
-                        )
-
-                        rfm_features["Frequency"] = np.log1p(
-                            rfm_features["Frequency"]
-                        )
-
-                        rfm_features["Monetary"] = np.log1p(
-                            rfm_features["Monetary"]
-                        )
-
-                        scaler = StandardScaler()
-
-                        scaled_data = scaler.fit_transform(
-                            rfm_features
-                        )
-
-                        # Avoid more clusters than distinct profiles
-
-                        distinct_profiles = np.unique(
-                            scaled_data,
-                            axis=0
-                        ).shape[0]
-
-                        if distinct_profiles < 3:
-
-                            st.warning(
-                                "There are fewer than 3 distinct "
-                                "customer profiles. K-Means clustering "
-                                "cannot create three meaningful groups."
-                            )
-
-                        else:
-
-                            model = KMeans(
-                                n_clusters=3,
-                                random_state=42,
-                                n_init=10
-                            )
-
-                            rfm["Cluster"] = model.fit_predict(
-                                scaled_data
-                            )
-
-                            # Give clusters understandable names
-
-                            cluster_summary = (
-                                rfm.groupby("Cluster")
-                                .agg(
-                                    Avg_Recency=("Recency", "mean"),
-                                    Avg_Frequency=("Frequency", "mean"),
-                                    Avg_Monetary=("Monetary", "mean"),
-                                    Customers=("CustomerID", "count")
-                                )
-                                .reset_index()
-                            )
-
-                            # Higher spending and frequency,
-                            # together with lower recency, score better.
-
-                            cluster_summary["Score"] = (
-                                cluster_summary["Avg_Monetary"].rank()
-                                + cluster_summary["Avg_Frequency"].rank()
-                                - cluster_summary["Avg_Recency"].rank()
-                            )
-
-                            ranked_clusters = (
-                                cluster_summary.sort_values(
-                                    "Score",
-                                    ascending=False
-                                )["Cluster"].tolist()
-                            )
-
-                            segment_names = {
-                                ranked_clusters[0]: "High Value",
-                                ranked_clusters[1]: "Regular",
-                                ranked_clusters[2]: "Needs Attention"
-                            }
-
-                            rfm["Customer_Segment"] = (
-                                rfm["Cluster"].map(segment_names)
-                            )
-
-                            st.subheader("Customer Segment Summary")
-
-                            summary = (
-                                rfm.groupby("Customer_Segment")
-                                .agg(
-                                    Customers=("CustomerID", "count"),
-                                    Average_Spending=("Monetary", "mean"),
-                                    Average_Orders=("Frequency", "mean"),
-                                    Average_Recency=("Recency", "mean")
-                                )
-                                .reset_index()
-                            )
-
-                            st.dataframe(
-                                summary,
-                                use_container_width=True
-                            )
-
-                            fig = px.pie(
-                                summary,
-                                names="Customer_Segment",
-                                values="Customers",
-                                title="Customer Distribution by Segment"
-                            )
-
-                            st.plotly_chart(
-                                fig,
-                                use_container_width=True
-                            )
-
-                            fig2 = px.scatter(
-                                rfm,
-                                x="Frequency",
-                                y="Monetary",
-                                color="Customer_Segment",
-                                hover_data=["CustomerID", "Recency"],
-                                title="Customer Segmentation"
-                            )
-
-                            st.plotly_chart(
-                                fig2,
-                                use_container_width=True
-                            )
-
-                            st.subheader("Customer-Level Segmentation Results")
-
-                            st.dataframe(
-                                rfm.sort_values(
-                                    "Monetary",
-                                    ascending=False
-                                ),
-                                use_container_width=True
-                            )
-
-                            segment_csv = rfm.to_csv(
-                                index=False
-                            ).encode("utf-8")
-
-                            st.download_button(
-                                "Download Customer Segmentation CSV",
-                                data=segment_csv,
-                                file_name="customer_segmentation.csv",
-                                mime="text/csv"
-                            )
-
-        # ==================================
-        # 13. SALES FORECASTING
-        # ==================================
-
-        elif page == "Sales Forecasting":
-
-            st.header("Sales Forecasting")
-
-            st.write(
-                "Predict future monthly revenue using "
-                "a Linear Regression machine learning model."
-            )
-
-            # Prepare monthly sales data
-
-            monthly_sales = (
-                df.set_index("InvoiceDate")
-                .resample("MS")["Revenue"]
-                .sum()
-                .reset_index()
-            )
-
-            if len(monthly_sales) < 3:
-
-                st.warning(
-                    "At least 3 months of sales data are "
-                    "required for this basic forecasting model."
-                )
-
-            else:
-
-                # Create time-based numerical feature
-
-                monthly_sales["Month_Number"] = np.arange(
-                    len(monthly_sales)
-                )
-
-                X = monthly_sales[
-                    ["Month_Number"]
-                ]
-
-                y = monthly_sales["Revenue"]
-
-                # --------------------------------
-                # Evaluate using the latest months
-                # --------------------------------
-
-                split_point = max(
-                    2,
-                    int(len(monthly_sales) * 0.8)
-                )
-
-                if split_point >= len(monthly_sales):
-                    split_point = len(monthly_sales) - 1
-
-                X_train = X.iloc[:split_point]
-                X_test = X.iloc[split_point:]
-
-                y_train = y.iloc[:split_point]
-                y_test = y.iloc[split_point:]
-
-                evaluation_model = LinearRegression()
-
-                evaluation_model.fit(X_train, y_train)
-
-                test_predictions = evaluation_model.predict(
-                    X_test
-                )
-
-                mae = np.mean(
-                    np.abs(y_test.values - test_predictions)
-                )
-
-                st.subheader("Model Evaluation")
-
-                col1, col2 = st.columns(2)
-
-                col1.metric(
-                    "Mean Absolute Error (MAE)",
-                    f"£{mae:,.2f}"
-                )
-
-                if len(y_test) >= 2:
-
-                    r2 = evaluation_model.score(
-                        X_test,
-                        y_test
-                    )
-
-                    col2.metric(
-                        "R² Score",
-                        f"{r2:.3f}"
-                    )
-
-                else:
-
-                    col2.metric(
-                        "R² Score",
-                        "Not available"
-                    )
-
-                st.caption(
-                    "MAE measures average prediction error. "
-                    "R² is shown only when the test period has "
-                    "enough observations. A small test dataset "
-                    "can make both metrics unstable."
-                )
-
-                # --------------------------------
-                # Train final model on all data
-                # --------------------------------
-
-                final_model = LinearRegression()
-
-                final_model.fit(X, y)
-
-                # --------------------------------
-                # Predict next six months
-                # --------------------------------
-
-                future_month_numbers = np.arange(
-                    len(monthly_sales),
-                    len(monthly_sales) + 6
-                )
-
-                future_predictions = final_model.predict(
-                    future_month_numbers.reshape(-1, 1)
-                )
-
-                # Revenue cannot be negative
-
-                future_predictions = np.maximum(
-                    future_predictions,
-                    0
-                )
-
-                last_month = monthly_sales[
-                    "InvoiceDate"
-                ].max()
-
-                future_dates = pd.date_range(
-                    start=last_month + pd.offsets.MonthBegin(1),
-                    periods=6,
-                    freq="MS"
-                )
-
-                forecast_df = pd.DataFrame({
-                    "InvoiceDate": future_dates,
-                    "Predicted_Revenue": future_predictions
-                })
-
-                st.subheader("Next Six Months Sales Forecast")
-
-                st.dataframe(
-                    forecast_df,
-                    use_container_width=True
-                )
-
-                # --------------------------------
-                # Actual vs predicted chart
-                # --------------------------------
-
-                actual_chart = pd.DataFrame({
-                    "Month": monthly_sales["InvoiceDate"],
-                    "Revenue": monthly_sales["Revenue"],
-                    "Type": "Historical Sales"
-                })
-
-                forecast_chart = pd.DataFrame({
-                    "Month": forecast_df["InvoiceDate"],
-                    "Revenue": forecast_df["Predicted_Revenue"],
-                    "Type": "Forecast Sales"
-                })
-
-                combined_chart = pd.concat(
-                    [actual_chart, forecast_chart],
-                    ignore_index=True
-                )
-
-                fig = px.line(
-                    combined_chart,
-                    x="Month",
-                    y="Revenue",
-                    color="Type",
-                    markers=True,
-                    title="Historical Sales and Future Forecast"
-                )
-
-                st.plotly_chart(
-                    fig,
-                    use_container_width=True
-                )
-
-                # --------------------------------
-                # Download forecast
-                # --------------------------------
-
-                forecast_csv = forecast_df.to_csv(
-                    index=False
-                ).encode("utf-8")
-
-                st.download_button(
-                    label="Download Sales Forecast CSV",
-                    data=forecast_csv,
-                    file_name="sales_forecast.csv",
-                    mime="text/csv"
-                )
-
-                st.info(
-                    "This is a basic trend-based forecast. "
-                    "It does not yet account for seasonality, "
-                    "holidays, promotions or other business factors."
-                )
-
-        # ==================================
-        # 13. DOWNLOAD CLEANED DATA
-        # ==================================
+        # ====================================================
+        # 17. DOWNLOAD CLEANED CSV
+        # ====================================================
 
         st.divider()
 
@@ -1181,27 +1228,32 @@ else:
         ).encode("utf-8")
 
         st.download_button(
-            label="Download Cleaned CSV",
+            label="Download Cleaned Sales CSV",
             data=csv_data,
             file_name="cleaned_sales_data.csv",
             mime="text/csv"
         )
 
-        st.success("Sales analysis completed successfully!")
+        st.success(
+            "Sales analysis completed successfully."
+        )
+
 
     except Exception as e:
 
         st.error(
-            f"An error occurred while processing the dataset: {e}"
+            f"An error occurred while processing your dataset: {e}"
         )
 
         st.info(
-            "Check that you uploaded a valid CSV or Excel file."
+            "Check your dataset columns and file format. "
+            "If the problem continues, share the complete error."
         )
 
-# ==========================================
-# 14. FOOTER
-# ==========================================
+
+# ============================================================
+# 18. FOOTER
+# ============================================================
 
 st.divider()
 
