@@ -127,6 +127,245 @@ else:
             )
             st.stop()
 
+        "Customer Segmentation",
+        "Sales Forecasting",
+        "Business Insights"
+                # ==================================
+        # BUSINESS INSIGHTS
+        # ==================================
+
+        elif page == "Business Insights":
+
+            st.header("Business Insights")
+
+            st.write(
+                "Automatically generated insights from your sales data."
+            )
+
+            # --------------------------------
+            # 1. Best-performing product
+            # --------------------------------
+
+            st.subheader("Top Performing Product")
+
+            product_data = (
+                df.dropna(subset=["Description"])
+                .groupby("Description")["Revenue"]
+                .sum()
+                .sort_values(ascending=False)
+            )
+
+            if not product_data.empty:
+
+                best_product = product_data.index[0]
+                best_product_revenue = product_data.iloc[0]
+
+                st.success(
+                    f"Your highest-revenue product is "
+                    f"{best_product}, generating "
+                    f"£{best_product_revenue:,.2f}."
+                )
+
+            else:
+                st.info("Product information is unavailable.")
+
+            # --------------------------------
+            # 2. Best-performing country
+            # --------------------------------
+
+            st.subheader("Top Performing Country")
+
+            country_data = (
+                df.groupby("Country")["Revenue"]
+                .sum()
+                .sort_values(ascending=False)
+            )
+
+            if not country_data.empty:
+
+                best_country = country_data.index[0]
+                country_revenue = country_data.iloc[0]
+
+                st.success(
+                    f"{best_country} generates the highest "
+                    f"revenue: £{country_revenue:,.2f}."
+                )
+
+            # --------------------------------
+            # 3. Sales by weekday
+            # --------------------------------
+
+            st.subheader("Sales by Day of the Week")
+
+            weekday_order = [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday"
+            ]
+
+            weekday_data = df.copy()
+
+            weekday_data["Day"] = (
+                weekday_data["InvoiceDate"].dt.day_name()
+            )
+
+            weekday_sales = (
+                weekday_data.groupby("Day")["Revenue"]
+                .sum()
+                .reindex(weekday_order, fill_value=0)
+                .reset_index()
+            )
+
+            fig_weekday = px.bar(
+                weekday_sales,
+                x="Day",
+                y="Revenue",
+                title="Revenue by Day of the Week"
+            )
+
+            st.plotly_chart(
+                fig_weekday,
+                use_container_width=True
+            )
+
+            if weekday_sales["Revenue"].sum() > 0:
+
+                best_day = weekday_sales.loc[
+                    weekday_sales["Revenue"].idxmax(),
+                    "Day"
+                ]
+
+                st.info(
+                    f"Your strongest sales day in the selected "
+                    f"period is {best_day}."
+                )
+
+            # --------------------------------
+            # 4. Monthly revenue trend
+            # --------------------------------
+
+            st.subheader("Monthly Revenue Trend")
+
+            monthly_data = (
+                df.set_index("InvoiceDate")
+                .resample("MS")["Revenue"]
+                .sum()
+                .reset_index()
+            )
+
+            if len(monthly_data) >= 2:
+
+                fig_monthly = px.line(
+                    monthly_data,
+                    x="InvoiceDate",
+                    y="Revenue",
+                    markers=True,
+                    title="Monthly Revenue Trend"
+                )
+
+                st.plotly_chart(
+                    fig_monthly,
+                    use_container_width=True
+                )
+
+                first_revenue = monthly_data[
+                    "Revenue"
+                ].iloc[0]
+
+                latest_revenue = monthly_data[
+                    "Revenue"
+                ].iloc[-1]
+
+                if first_revenue > 0:
+
+                    percentage_change = (
+                        (latest_revenue - first_revenue)
+                        / first_revenue
+                    ) * 100
+
+                    if percentage_change > 0:
+
+                        st.success(
+                            f"Revenue increased by "
+                            f"{percentage_change:.2f}% "
+                            f"between the first and last "
+                            f"months in the selected period."
+                        )
+
+                    elif percentage_change < 0:
+
+                        st.warning(
+                            f"Revenue decreased by "
+                            f"{abs(percentage_change):.2f}% "
+                            f"between the first and last "
+                            f"months in the selected period."
+                        )
+
+                    else:
+
+                        st.info(
+                            "Revenue was unchanged between "
+                            "the first and last months."
+                        )
+
+                else:
+
+                    st.info(
+                        "Percentage change cannot be calculated "
+                        "because the first month's revenue is zero."
+                    )
+
+            else:
+
+                st.info(
+                    "At least two months of sales data are "
+                    "required to display a monthly trend."
+                )
+
+            # --------------------------------
+            # 5. Business summary
+            # --------------------------------
+
+            st.subheader("Business Summary")
+
+            total_revenue = df["Revenue"].sum()
+
+            total_orders = df["InvoiceNo"].nunique()
+
+            total_customers = df["CustomerID"].nunique()
+
+            average_order_value = (
+                total_revenue / total_orders
+                if total_orders > 0 else 0
+            )
+
+            col1, col2 = st.columns(2)
+
+            col1.metric(
+                "Total Revenue",
+                f"£{total_revenue:,.2f}"
+            )
+
+            col2.metric(
+                "Total Orders",
+                f"{total_orders:,}"
+            )
+
+            col3, col4 = st.columns(2)
+
+            col3.metric(
+                "Total Customers",
+                f"{total_customers:,}"
+            )
+
+            col4.metric(
+                "Average Order Value",
+                f"£{average_order_value:,.2f}"
+            )
         # ==================================
         # 6. DATA CLEANING
         # ==================================
